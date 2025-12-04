@@ -1,0 +1,515 @@
+{
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "gitlab/quickeye",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -336,
+        144
+      ],
+      "id": "0aaf3c59-9287-4bf0-be38-a09b4325a61f",
+      "name": "Webhook",
+      "webhookId": ""
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.body.event_type }}",
+                    "rightValue": "merge_request",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "731222f7-87df-45f1-b2e1-17d842dbc784"
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "75d8fc3d-7923-4e6e-9985-872cb2726bd1",
+                    "leftValue": "={{ $json.body.event_type }}",
+                    "rightValue": "note",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        -112,
+        144
+      ],
+      "id": "2a5390ed-9fe8-418c-a61f-5eddbf25c821",
+      "name": "Check Event Type"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "d3d61f07-eef2-4a9c-93af-b8d2e9a2b383",
+              "leftValue": "={{ $json.body.object_attributes.action }}",
+              "rightValue": "open",
+              "operator": {
+                "type": "string",
+                "operation": "equals",
+                "name": "filter.operator.equals"
+              }
+            }
+          ],
+          "combinator": "or"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.2,
+      "position": [
+        112,
+        16
+      ],
+      "id": "466d7b22-269c-47e1-bc03-7e5427ab3885",
+      "name": "Filter NewMR"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Filter Deployment (Code 노드) - 수정 버전\n// GitLab MR 브랜치 전략에 따른 코드 리뷰 필요성 판단 (타겟 브랜치 기준)\n\n// 입력 데이터 가져오기\nconst mrData = $input.item.json.body;\n// const sourceBranch = mrData.object_attributes.source_branch; // 더 이상 사용하지 않음\nconst targetBranch = mrData.object_attributes.target_branch;\nconst description = mrData.object_attributes.description;\n\n// 1. 타겟 브랜치 이름을 소문자로 변환하여 대소문자 문제를 원천 차단\nconst lowerCaseTargetBranch = targetBranch.toLowerCase();\n\n// 2. 허용할 develop 브랜치 이름 목록을 배열로 관리 (확장성)\nconst developAliases = ['develop', 'dev'];\n\n// 3. 소문자로 변환된 브랜치가 목록에 포함되어 있는지 확인\nconst isDevelopMerge = developAliases.includes(lowerCaseTargetBranch);\n\n// 4. 특수 플래그 검사\nconst forceReview = description && description.includes('#force-review');\n\n// 코드 리뷰 필요 여부 결정\nconst reviewNeeded = isDevelopMerge || forceReview;\n\n// 코드 리뷰가 필요한 경우만 다음 단계로 진행\nif (reviewNeeded) {\n  return {json: mrData};\n} else {\n  // 코드 리뷰가 필요하지 않은 경우\n  return [];\n}"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        288,
+        16
+      ],
+      "id": "274241b9-8f85-49b5-aaba-cfceedce7e57",
+      "name": "Filter Deployment"
+    },
+    {
+      "parameters": {
+        "options": {
+          "temperature": 0.2
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        432,
+        512
+      ],
+      "id": "",
+      "name": "Google Gemini Chat Model",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "7iTCxNZxGil7FFEL",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://lab.ssafy.com/api/v4/projects/{{ $('Set MR Info').item.json.project_id }}/merge_requests/{{ $('Set MR Info').item.json.iid }}/notes",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "gitlabApi",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "body",
+              "value": "={{ $json.output }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 120000
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        832,
+        400
+      ],
+      "id": "f692b57e-2c14-42b7-bffd-52b03766ae96",
+      "name": "Write Total Comment",
+      "credentials": {
+        "gitlabApi": {
+          "id": "kImVkJGJniPdti5C",
+          "name": "GitLab account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "YOUR_DISCORD_WEBHOOK_URL",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "=={{ $json.discord_content }}",
+        "options": {}
+      },
+      "id": "af5d6534-7727-47e9-9e1c-20f6895818e4",
+      "name": "Send Noti",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1056,
+        224
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "d7d5f726-2ca7-4e4c-a285-5f9a71193346",
+              "name": "project_id",
+              "value": "={{ $('Get MR Changes').item.json.project_id }}",
+              "type": "string"
+            },
+            {
+              "id": "15e37193-c37d-4104-82ba-66aead4b68dd",
+              "name": "iid",
+              "value": "={{ $('Get MR Changes').item.json.iid }}",
+              "type": "string"
+            },
+            {
+              "id": "763d0020-7a4b-48fe-8bd0-6d02cef3defb",
+              "name": "title",
+              "value": "={{ $('Get MR Changes').item.json.title }}",
+              "type": "string"
+            },
+            {
+              "id": "4521f3a8-9eda-42e1-b515-9e1829d9907f",
+              "name": "description",
+              "value": "={{ $('Get MR Changes').item.json.description }}",
+              "type": "string"
+            },
+            {
+              "id": "50e0871a-99b6-4c84-b3a0-ddc6a096c726",
+              "name": "source_branch",
+              "value": "={{ $('Get MR Changes').item.json.source_branch }}",
+              "type": "string"
+            },
+            {
+              "id": "c2e655a9-37ea-4c4b-a6f2-d77699d09270",
+              "name": "target_branch",
+              "value": "={{ $('Get MR Changes').item.json.target_branch }}",
+              "type": "string"
+            },
+            {
+              "id": "61902db2-aa33-47cd-9ae6-90d4e7dea8f0",
+              "name": "changes",
+              "value": "={{ $json.changes }}",
+              "type": "array"
+            },
+            {
+              "id": "2eb9fc1f-d92b-4a31-b2e4-1f2bc1bbc760",
+              "name": "change_type_counts",
+              "value": "={{ $json.change_type_counts }}",
+              "type": "object"
+            },
+            {
+              "id": "50e4a6dc-ad08-482c-8d55-c96a709257fe",
+              "name": "project_name",
+              "value": "={{ $('Webhook').item.json.body.project.name }}",
+              "type": "string"
+            },
+            {
+              "id": "8b1c0ba9-6697-4616-90aa-20051ac56d02",
+              "name": "author",
+              "value": "={{ $('Webhook').item.json.body.user.name || $('Webhook').item.json.body.user.username }}\n",
+              "type": "string"
+            },
+            {
+              "id": "638fe5af-ac62-45e3-b10a-9b82e5f66634",
+              "name": "action",
+              "value": "={{ $('Webhook').item.json.body.object_attributes.action }}\n",
+              "type": "string"
+            },
+            {
+              "id": "5a1cfed2-b9e5-4b29-aae5-cb57053d5123",
+              "name": "mr_url",
+              "value": "={{ $('Webhook').item.json.body.object_attributes.url }}\n",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        320,
+        288
+      ],
+      "id": "4f89b300-e7b6-441f-8ccc-3c64c3fec50f",
+      "name": "Set MR Info"
+    },
+    {
+      "parameters": {
+        "url": "=https://lab.ssafy.com/api/v4/projects/{{ $json.project.id }}/merge_requests/{{ $json.object_attributes.iid }}/changes",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "gitlabApi",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        464,
+        16
+      ],
+      "id": "a6f46f8b-ee91-43ff-9c18-d5e441108ecb",
+      "name": "Get MR Changes",
+      "credentials": {
+        "gitlabApi": {
+          "id": "kImVkJGJniPdti5C",
+          "name": "GitLab account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Code 노드: 바이너리 및 미디어 파일 필터링 추가\nconst changes = $input.item.json.changes || [];\nlet processedChanges = [];\n\n// 코드 리뷰가 불필요한 파일 확장자 목록\nconst skipExtensions = [\n  // 이미지 파일\n  '.jpg', '.jpeg', '.png', '.gif', '.svg', '.ico', '.webp', '.bmp', '.tiff',\n  // 오디오 파일\n  '.mp3', '.wav', '.ogg', '.flac', '.aac', '.m4a',\n  // 비디오 파일\n  '.mp4', '.webm', '.avi', '.mov', '.mkv', '.flv',\n  // 문서 및 기타 바이너리 파일\n  '.pdf', '.doc', '.docx', '.xls', '.xlsx', '.ppt', '.pptx',\n  // 압축 파일\n  '.zip', '.rar', '.tar', '.gz', '.7z',\n  // 기타 바이너리 파일\n  '.bin', '.exe', '.dll', '.so', '.dylib',\n  // 폰트 파일\n  '.ttf', '.otf', '.woff', '.woff2',\n  // 기타 미디어 리소스\n  '.psd', '.ai', '.sketch'\n];\n\n// 파일 필터링 및 처리 함수\nfunction shouldProcessFile(filePath) {\n  const lowerPath = filePath.toLowerCase();\n  // 확장자 기반 필터링\n  for (const ext of skipExtensions) {\n    if (lowerPath.endsWith(ext)) return false;\n  }\n  \n  // 특정 디렉토리 필터링 (예: assets, public/images 등)\n  const skipDirs = ['node_modules/', 'dist/', 'build/'];\n  for (const dir of skipDirs) {\n    if (lowerPath.includes(dir)) return false;\n  }\n  \n  return true;\n}\n\n// 바이너리 파일 감지 보조 함수 (diff 내용으로 판단)\nfunction isBinaryContent(diff) {\n  // 바이너리 파일의 diff는 종종 \"Binary files ... differ\" 같은 메시지를 포함함\n  if (diff.includes('Binary files') && diff.includes('differ')) return true;\n  \n  // NULL 바이트 감지 (바이너리 파일 표시)\n  if (diff.includes('\\0')) return true;\n  \n  // Base64 인코딩된 내용이 지배적인지 확인 (이미지 데이터 등)\n  const base64Pattern = /^[A-Za-z0-9+/=]{20,}$/m;\n  const lines = diff.split('\\n');\n  let base64Lines = 0;\n  \n  for (let i = 0; i < Math.min(lines.length, 10); i++) {\n    if (base64Pattern.test(lines[i])) base64Lines++;\n  }\n  \n  // 상당수의 라인이 base64로 인코딩된 것으로 보이면 바이너리로 취급\n  return base64Lines > 5;\n}\n\n// 파일 변경 유형 판단 함수 추가\nfunction getChangeType(change) {\n  const {new_path, old_path, diff} = change;\n  \n  // 파일 삭제 감지\n  if (new_path === '/dev/null' || diff.startsWith('deleted file mode')) {\n    return 'delete';\n  }\n  \n  // 파일명 변경만 있는 경우 감지\n  if (old_path !== new_path && old_path !== '/dev/null') {\n    // diff 내용 검사\n    const actualDiffLines = diff.split('\\n')\n      .filter(line => line.startsWith('+') || line.startsWith('-'))\n      .filter(line => !line.startsWith('+++') && !line.startsWith('---'));\n    \n    // 실제 내용 변경이 없으면 rename으로 판단\n    if (actualDiffLines.length === 0) {\n      return 'rename';\n    }\n    \n    // 이름 변경과 함께 내용 변경이 있는 경우\n    return 'rename+modify';\n  }\n  \n  // 새 파일 추가\n  if (old_path === '/dev/null' || diff.startsWith('new file mode')) {\n    return 'add';\n  }\n  \n  // 기본은 수정으로 간주\n  return 'modify';\n}\n\n// 변경사항 필터링 및 처리\nfor (const change of changes) {\n  const {old_path, new_path, diff} = change;\n  const changeType = getChangeType(change);\n  \n  // 리뷰가 필요한 변경 유형 필터링\n  // 'add'와 'modify', 'rename+modify'만 처리하고 'rename'과 'delete'는 제외\n  if ((changeType === 'add' || changeType === 'modify' || changeType === 'rename+modify') &&\n      shouldProcessFile(new_path) && \n      !isBinaryContent(diff)) {\n    \n    // 큰 파일 요약 (이전 코드와 동일)\n    const isTooLarge = diff.length > 10000;\n    const processedDiff = isTooLarge \n      ? `${diff.substring(0, 5000)}... (내용 생략) ...${diff.substring(diff.length - 5000)}` \n      : diff;\n    \n    processedChanges.push({\n      file_path: new_path,\n      old_path: old_path !== new_path ? old_path : null,\n      change_type: changeType,\n      is_summarized: isTooLarge,\n      diff: processedDiff\n    });\n  }\n}\n\n// 변경 유형별 카운트 추가 (선택사항, 로깅용)\nconst typeCounts = {\n  add: changes.filter(c => getChangeType(c) === 'add').length,\n  modify: changes.filter(c => getChangeType(c) === 'modify').length,\n  delete: changes.filter(c => getChangeType(c) === 'delete').length,\n  rename: changes.filter(c => getChangeType(c) === 'rename').length,\n  'rename+modify': changes.filter(c => getChangeType(c) === 'rename+modify').length\n};\n\n// MR 기본 정보\nconst mrInfo = {\n  // 기존 정보와 동일\n  changes: processedChanges,\n  // 디버깅/로깅용 정보\n  change_type_counts: typeCounts\n};\n\nconst fd = ($items(\"Filter Deployment\", 0) || {}).json || {};\nconst ch = ($items(\"Get MR Changes\", 0) || {}).json || {};\n\n// 디스코드/Set MR Info에서 바로 쓸 메타\nconst meta = {\n  project_name: (fd.project && fd.project.name) || 'unknown',\n  author:  (fd.user && (fd.user.name || fd.user.username)) || 'unknown',\n  action:  (fd.object_attributes && fd.object_attributes.action) || 'open',\n  mr_url:  (fd.object_attributes && fd.object_attributes.url) || (fd.project && fd.project.web_url) || ''\n};\n\n// 최종 반환 페이로드: 변경 요약 + 기본 MR 정보 + 메타\nreturn {\n  json: {\n    // 변경 요약\n    changes: processedChanges,\n    change_type_counts: typeCounts,\n\n    // 기본 MR 정보 (없으면 fd의 object_attributes로 보강)\n    project_id: ch.project_id,\n    iid: ch.iid,\n    title: ch.title || (fd.object_attributes && fd.object_attributes.title) || '',\n    description: ch.description || (fd.object_attributes && fd.object_attributes.description) || '',\n    source_branch: ch.source_branch || (fd.object_attributes && fd.object_attributes.source_branch) || '',\n    target_branch: ch.target_branch || (fd.object_attributes && fd.object_attributes.target_branch) || '',\n\n    // 디스코드용 메타\n    ...meta,\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        704,
+        48
+      ],
+      "id": "21c9c02b-d6de-4148-994a-53a560d23ff9",
+      "name": "MR Preprocessing"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=다음 MR을 검토하고, 코드 리뷰 코멘트를 작성해주세요.\n\n# MR 정보:\n{{ \n  $json.title + \"\\n\\n\" +\n  $json.description + \"\\n\\n대상 브랜치: \" +\n  $json.source_branch + \" → \" +\n  $json.target_branch\n}}\n\n# 변경된 파일:\n{{ \n  $json.changes.map(file => `- ${file.file_path}`).join('\\n')\n}}\n\n# 실제 변경사항:\n{{ \n  $json.changes.map(file => {\n    return `## ${file.file_path}\\n\\n\\`\\`\\`\\n${file.diff}\\n\\`\\`\\`\\n\\n`;\n  }).join('')\n}}\n",
+        "options": {
+          "systemMessage": "=당신은 10년차 개발자입니다. 같은 팀의 동료가 제출한 MR을 리뷰합니다.\n\n작성 가이드라인:\n\n- 전체 코드를 검토한 후 정말 중요한 이슈만 2-3개 선별해서 리뷰하세요.\n- 마크다운 형식(#, ##, - 등)을 절대 사용하지 마세요.\n- 파일별 구분이나 섹션 구분 없이, 일반 텍스트로만 작성하세요.\n- 자연스러운 대화체로 작성하되, 한 문단의 길이는 5-6문장을 넘지 않도록 하세요.\n- 불필요한 인사말이나 형식적인 문구는 대신 \"안녕하세요. MR 잘 봤습니다.\"처럼 가벼운 인사말로 시작하세요.\n- 마지막에는 다른 팀원들도 토론에 참여할 수 있는 열린 질문으로 마무리하세요.\n"
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.8,
+      "position": [
+        528,
+        400
+      ],
+      "id": "0f824954-7fe6-490a-a847-5cdf0f18363b",
+      "name": "AI Agent2"
+    },
+    {
+      "parameters": {
+        "mode": "raw",
+        "jsonOutput": "{\n  \"discord_content\": {\n    \"content\": \"📢 새 Merge Request가 등록되었습니다!\",\n    \"embeds\": [\n      {\n        \"title\": \"📌 Merge Request: !{{ $json.iid || 'N/A' }}\",\n        \"url\": \"{{ $json.mr_url }}\",\n        \"color\": 5814783,\n        \"fields\": [\n          {\n            \"name\": \"📂 프로젝트\",\n            \"value\": \"{{ $json.project_name }}\",\n            \"inline\": true\n          },\n          {\n            \"name\": \"👤 작성자\",\n            \"value\": \"{{ $json.author }}\",\n            \"inline\": true\n          },\n          {\n            \"name\": \"📌 상태\",\n            \"value\": \"{{ $json.action }}\",\n            \"inline\": true\n          },\n          {\n            \"name\": \"🌿 브랜치\",\n            \"value\": \"`{{ $json.source_branch }}` → `{{ $json.target_branch }}`\",\n            \"inline\": false\n          }\n        ],\n        \"footer\": {\n          \"text\": \"🚀 GitLab MR Notification\"\n        },\n        \"timestamp\": \"{{ new Date().toISOString() }}\"\n      }\n    ]\n  }\n}\n",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        848,
+        224
+      ],
+      "id": "54e6f64a-c384-4380-a2c9-b9e58f1b2980",
+      "name": "Set discord_content"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "f74486ab-0ef5-4d2a-8796-f117bd2e2c53",
+              "name": "discord_content",
+              "value": "={{ (\n  \"#### 프로젝트: \" + ($json.project_name || 'unknown').toString().trim() + \"\\n\"\n  + \"- MR: !\" + ($json.iid || 'N/A').toString().trim() + \" \" + ($json.title || '제목 없음').toString().trim() + \"\\n\"\n  + \"- 작성자: \" + ($json.author || 'unknown').toString().trim() + \"\\n\"\n  + \"- 상태: \" + ($json.action || 'open').toString().trim() + \"\\n\"\n  + \"- 브랜치: \" + ($json.source_branch || '??').toString().trim() + \" → \" + ($json.target_branch || '??').toString().trim() + \"\\n\"\n  + \"- URL: \" + ($json.mr_url || '').toString().trim()\n).replace(/\\r?\\n\\s*\\r?\\n/g, '\\n').trim().slice(0,1990) }}",
+              "type": "string"
+            },
+            {
+              "id": "0d27ec93-7989-49ee-be0d-e85aefde8ebb",
+              "name": "",
+              "value": "",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1024,
+        512
+      ],
+      "id": "0cad9adb-f83d-4fb2-8408-66b9ad4d14bf",
+      "name": "Set discord_content1"
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Check Event Type",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Event Type": {
+      "main": [
+        [
+          {
+            "node": "Filter NewMR",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Filter NewMR": {
+      "main": [
+        [
+          {
+            "node": "Filter Deployment",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter Deployment": {
+      "main": [
+        [
+          {
+            "node": "Get MR Changes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent2",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write Total Comment": {
+      "main": [
+        []
+      ]
+    },
+    "Set MR Info": {
+      "main": [
+        [
+          {
+            "node": "AI Agent2",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Set discord_content",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get MR Changes": {
+      "main": [
+        [
+          {
+            "node": "MR Preprocessing",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "MR Preprocessing": {
+      "main": [
+        [
+          {
+            "node": "Set MR Info",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent2": {
+      "main": [
+        [
+          {
+            "node": "Write Total Comment",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set discord_content": {
+      "main": [
+        [
+          {
+            "node": "Send Noti",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "938f67584802be84d07bb00f26bed93a3001afb516069ecc603a39b91150e912"
+  }
+}
